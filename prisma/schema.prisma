@@ -1,0 +1,309 @@
+generator client {
+  provider      = "prisma-client-js"
+  binaryTargets = ["native", "windows"]
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = "file:./dev.db"
+}
+
+model Role {
+  id          Int        @id @default(autoincrement())
+  name        String     @unique
+  description String?
+  users       UserRole[]
+  permissions Permission[]
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+}
+
+model Permission {
+  id        Int      @id @default(autoincrement())
+  action    String
+  subject   String
+  roleId    Int
+  role      Role     @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+}
+
+model User {
+  id        Int        @id @default(autoincrement())
+  username  String     @unique
+  password  String
+  fullName  String
+  isActive  Boolean    @default(true)
+  roles     UserRole[]
+  createdAt DateTime   @default(now())
+  updatedAt DateTime   @updatedAt
+
+  receipts  GoodsReceipt[]
+  issues    GoodsIssue[]
+  transfers StockTransfer[]
+  takes     StockTake[]
+  auditLogs AuditLog[]
+}
+
+model UserRole {
+  userId    Int
+  roleId    Int
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role      Role     @relation(fields: [roleId], references: [id], onDelete: Cascade)
+
+  @@id([userId, roleId])
+}
+
+model Warehouse {
+  id          Int       @id @default(autoincrement())
+  code        String    @unique
+  name        String
+  address     String?
+  notes       String?
+  isActive    Boolean   @default(true)
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  stockBalances StockBalance[]
+  receipts      GoodsReceipt[]
+  issues        GoodsIssue[]
+  transfersFrom StockTransfer[] @relation("TransferFrom")
+  transfersTo   StockTransfer[] @relation("TransferTo")
+  stockTakes    StockTake[]
+}
+
+model ProductCategory {
+  id        Int               @id @default(autoincrement())
+  name      String
+  parentId  Int?
+  parent    ProductCategory?  @relation("CategoryHierarchy", fields: [parentId], references: [id])
+  children  ProductCategory[] @relation("CategoryHierarchy")
+  products  Product[]
+  createdAt DateTime          @default(now())
+  updatedAt DateTime          @updatedAt
+}
+
+model Product {
+  id            Int             @id @default(autoincrement())
+  code          String          @unique
+  name          String
+  barcode       String?         @unique
+  categoryId    Int?
+  category      ProductCategory? @relation(fields: [categoryId], references: [id])
+  unit          String
+  purchasePrice Float           @default(0)
+  sellingPrice  Float           @default(0)
+  minStock      Int             @default(0)
+  maxStock      Int             @default(0)
+  isActive      Boolean         @default(true)
+  createdAt     DateTime        @default(now())
+  updatedAt     DateTime        @updatedAt
+
+  stockBalances     StockBalance[]
+  stockTransactions StockTransaction[]
+  receiptItems      GoodsReceiptItem[]
+  issueItems        GoodsIssueItem[]
+  transferItems     StockTransferItem[]
+  takeItems         StockTakeItem[]
+}
+
+model Supplier {
+  id        Int      @id @default(autoincrement())
+  code      String   @unique
+  name      String
+  phone     String?
+  email     String?
+  address   String?
+  notes     String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  receipts  GoodsReceipt[]
+}
+
+model Customer {
+  id        Int      @id @default(autoincrement())
+  code      String   @unique
+  name      String
+  phone     String?
+  email     String?
+  address   String?
+  notes     String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  issues    GoodsIssue[]
+}
+
+model StockBalance {
+  id          Int       @id @default(autoincrement())
+  warehouseId Int
+  productId   Int
+  lotNumber   String?
+  quantity    Int       @default(0)
+  warehouse   Warehouse @relation(fields: [warehouseId], references: [id])
+  product     Product   @relation(fields: [productId], references: [id])
+  updatedAt   DateTime  @updatedAt
+
+  @@unique([warehouseId, productId, lotNumber])
+}
+
+model StockTransaction {
+  id            Int      @id @default(autoincrement())
+  warehouseId   Int
+  productId     Int
+  lotNumber     String?
+  type          String   // IN, OUT, ADJUST
+  quantity      Int
+  referenceType String   // RECEIPT, ISSUE, TRANSFER, TAKE
+  referenceId   Int
+  createdAt     DateTime @default(now())
+  product       Product  @relation(fields: [productId], references: [id])
+}
+
+model GoodsReceipt {
+  id           Int      @id @default(autoincrement())
+  receiptNo    String   @unique
+  warehouseId  Int
+  supplierId   Int?
+  status       String   // DRAFT, COMPLETED, CANCELLED
+  notes        String?
+  createdBy    Int
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  warehouse    Warehouse @relation(fields: [warehouseId], references: [id])
+  supplier     Supplier? @relation(fields: [supplierId], references: [id])
+  user         User      @relation(fields: [createdBy], references: [id])
+  items        GoodsReceiptItem[]
+}
+
+model GoodsReceiptItem {
+  id           Int      @id @default(autoincrement())
+  receiptId    Int
+  productId    Int
+  quantity     Int
+  price        Float
+  lotNumber    String?
+  expiryDate   DateTime?
+  notes        String?
+
+  receipt      GoodsReceipt @relation(fields: [receiptId], references: [id], onDelete: Cascade)
+  product      Product      @relation(fields: [productId], references: [id])
+}
+
+model GoodsIssue {
+  id           Int      @id @default(autoincrement())
+  issueNo      String   @unique
+  warehouseId  Int
+  customerId   Int?
+  status       String   // DRAFT, COMPLETED, CANCELLED
+  notes        String?
+  createdBy    Int
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  warehouse    Warehouse @relation(fields: [warehouseId], references: [id])
+  customer     Customer? @relation(fields: [customerId], references: [id])
+  user         User      @relation(fields: [createdBy], references: [id])
+  items        GoodsIssueItem[]
+}
+
+model GoodsIssueItem {
+  id           Int      @id @default(autoincrement())
+  issueId      Int
+  productId    Int
+  quantity     Int
+  price        Float
+  lotNumber    String?
+  notes        String?
+
+  issue        GoodsIssue @relation(fields: [issueId], references: [id], onDelete: Cascade)
+  product      Product    @relation(fields: [productId], references: [id])
+}
+
+model StockTransfer {
+  id             Int      @id @default(autoincrement())
+  transferNo     String   @unique
+  fromWarehouseId Int
+  toWarehouseId   Int
+  status         String   // DRAFT, IN_TRANSIT, RECEIVED, CANCELLED
+  notes          String?
+  createdBy      Int
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  fromWarehouse  Warehouse @relation("TransferFrom", fields: [fromWarehouseId], references: [id])
+  toWarehouse    Warehouse @relation("TransferTo", fields: [toWarehouseId], references: [id])
+  user           User      @relation(fields: [createdBy], references: [id])
+  items          StockTransferItem[]
+}
+
+model StockTransferItem {
+  id           Int      @id @default(autoincrement())
+  transferId   Int
+  productId    Int
+  quantity     Int
+  lotNumber    String?
+
+  transfer     StockTransfer @relation(fields: [transferId], references: [id], onDelete: Cascade)
+  product      Product       @relation(fields: [productId], references: [id])
+}
+
+model StockTake {
+  id           Int      @id @default(autoincrement())
+  takeNo       String   @unique
+  warehouseId  Int
+  status       String   // DRAFT, COMPLETED, CANCELLED
+  notes        String?
+  createdBy    Int
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  warehouse    Warehouse @relation(fields: [warehouseId], references: [id])
+  user         User      @relation(fields: [createdBy], references: [id])
+  items        StockTakeItem[]
+}
+
+model StockTakeItem {
+  id              Int      @id @default(autoincrement())
+  takeId          Int
+  productId       Int
+  lotNumber       String?
+  systemQuantity  Int
+  actualQuantity  Int
+  difference      Int
+  notes           String?
+
+  take            StockTake @relation(fields: [takeId], references: [id], onDelete: Cascade)
+  product         Product   @relation(fields: [productId], references: [id])
+}
+
+model BarcodeTemplate {
+  id          Int      @id @default(autoincrement())
+  name        String
+  width       Float
+  height      Float
+  content     String   // JSON or HTML template
+  isDefault   Boolean  @default(false)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+model AuditLog {
+  id          Int      @id @default(autoincrement())
+  userId      Int
+  action      String
+  entity      String
+  entityId    Int?
+  details     String?  // JSON string
+  createdAt   DateTime @default(now())
+
+  user        User     @relation(fields: [userId], references: [id])
+}
+
+model AppSettings {
+  key         String   @id
+  value       String
+  description String?
+  updatedAt   DateTime @updatedAt
+}
